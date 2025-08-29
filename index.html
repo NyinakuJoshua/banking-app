@@ -1,0 +1,359 @@
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SwiftBank — Demo (Bootstrap + Supabase)</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" />
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+      body { background: #0f172a; }
+      .glass { backdrop-filter: blur(10px); background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.08); }
+      .brand-gradient { background: linear-gradient(90deg,#00d4ff,#7c3aed); -webkit-background-clip: text; background-clip:text; color: transparent; }
+      .pointer { cursor: pointer; }
+      .card-neo { border-radius: 1.25rem; border: 1px solid rgba(255,255,255,.08); background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.03)); }
+      .shadow-soft { box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+      .table-wrapper { max-height: 380px; overflow: auto; }
+      .hidden { display: none !important; }
+    </style>
+  </head>
+  <body class="text-light">
+    <nav class="navbar navbar-expand-lg navbar-dark glass sticky-top">
+      <div class="container">
+        <a class="navbar-brand fw-bold" href="#">
+          <i class="bi bi-bank2 me-2"></i><span class="brand-gradient">SwiftBank</span>
+        </a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarsExample07" aria-controls="navbarsExample07" aria-expanded="false" aria-label="Toggle navigation">
+          <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="navbarsExample07">
+          <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+            <li class="nav-item"><a class="nav-link active" aria-current="page" href="#">Dashboard</a></li>
+          </ul>
+          <div class="d-flex align-items-center gap-3">
+            <span id="current-user" class="text-secondary small"></span>
+            <button id="btn-show-auth" class="btn btn-outline-light btn-sm" data-bs-toggle="modal" data-bs-target="#authModal"><i class="bi bi-box-arrow-in-right me-1"></i>Sign In</button>
+            <button id="btn-logout" class="btn btn-danger btn-sm hidden"><i class="bi bi-box-arrow-right me-1"></i>Logout</button>
+          </div>
+        </div>
+      </div>
+    </nav>
+
+    <header class="container py-5">
+      <div class="row g-4 align-items-stretch">
+        <div class="col-lg-4">
+          <div class="card card-neo shadow-soft h-100">
+            <div class="card-body">
+              <div class="d-flex justify-content-between align-items-start">
+                <div>
+                  <div class="text-uppercase text-white-50 small">Primary Balance</div>
+                  <h2 class="display-6 fw-bold my-2" id="balance">GHS 0.00</h2>
+                  <div class="text-white-50 small">Account: <span id="account-number">—</span></div>
+                </div>
+                <i class="bi bi-wallet2 fs-1 text-white-50"></i>
+              </div>
+              <hr class="border-secondary border-opacity-25" />
+              <div class="d-grid gap-2">
+                <button class="btn btn-success" id="btn-open-account"><i class="bi bi-plus-circle me-2"></i>Open Account</button>
+                <div class="row g-2">
+                  <div class="col-6 d-grid"><button class="btn btn-outline-light" data-bs-toggle="modal" data-bs-target="#depositModal"><i class="bi bi-arrow-down-circle me-1"></i>Deposit</button></div>
+                  <div class="col-6 d-grid"><button class="btn btn-outline-light" data-bs-toggle="modal" data-bs-target="#withdrawModal"><i class="bi bi-arrow-up-circle me-1"></i>Withdraw</button></div>
+                </div>
+                <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#transferModal"><i class="bi bi-send-check me-2"></i>Transfer</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="col-lg-8">
+          <div class="card card-neo shadow-soft h-100">
+            <div class="card-body">
+              <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="mb-0">Recent Transactions</h5>
+                <div class="input-group" style="max-width: 280px;">
+                  <span class="input-group-text bg-transparent text-white-50 border-secondary">Search</span>
+                  <input id="search" class="form-control bg-transparent text-light border-secondary" placeholder="Type to filter…" />
+                </div>
+              </div>
+              <div class="table-wrapper">
+                <table class="table table-dark table-hover align-middle mb-0">
+                  <thead class="table-secondary text-dark">
+                    <tr>
+                      <th>Date</th>
+                      <th>Type</th>
+                      <th>Amount</th>
+                      <th>Memo</th>
+                      <th>Related</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tx-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div class="modal fade" id="authModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content glass text-light">
+          <div class="modal-header">
+            <h5 class="modal-title"><i class="bi bi-shield-lock me-2"></i>Sign in / Create account</h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <form id="auth-form" class="row g-3">
+              <div class="col-12">
+                <label class="form-label">Email</label>
+                <input type="email" class="form-control bg-transparent text-light border-secondary" id="auth-email" required />
+              </div>
+              <div class="col-12">
+                <label class="form-label">Password</label>
+                <input type="password" class="form-control bg-transparent text-light border-secondary" id="auth-password" required />
+              </div>
+              <div class="col-12 d-flex justify-content-between">
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" value="signup" id="is-signup">
+                  <label class="form-check-label" for="is-signup">Create new user</label>
+                </div>
+                <a class="link-light small pointer" id="reset-password">Forgot password?</a>
+              </div>
+              <div class="col-12 d-grid">
+                <button class="btn btn-primary" type="submit">Continue</button>
+              </div>
+            </form>
+            <div class="small text-white-50 mt-3">Use a test email/password. Magic links or OAuth can be added later.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal fade" id="depositModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog">
+        <form class="modal-content glass" id="deposit-form">
+          <div class="modal-header">
+            <h5 class="modal-title"><i class="bi bi-arrow-down-circle me-2"></i>Deposit</h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <label class="form-label">Amount</label>
+            <input type="number" step="0.01" min="0.01" class="form-control bg-transparent text-light border-secondary" id="deposit-amount" required />
+            <label class="form-label mt-3">Memo (optional)</label>
+            <input class="form-control bg-transparent text-light border-secondary" id="deposit-memo" />
+          </div>
+          <div class="modal-footer">
+            <button class="btn btn-success" type="submit">Confirm Deposit</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="modal fade" id="withdrawModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog">
+        <form class="modal-content glass" id="withdraw-form">
+          <div class="modal-header">
+            <h5 class="modal-title"><i class="bi bi-arrow-up-circle me-2"></i>Withdraw</h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <label class="form-label">Amount</label>
+            <input type="number" step="0.01" min="0.01" class="form-control bg-transparent text-light border-secondary" id="withdraw-amount" required />
+            <label class="form-label mt-3">Memo (optional)</label>
+            <input class="form-control bg-transparent text-light border-secondary" id="withdraw-memo" />
+          </div>
+          <div class="modal-footer">
+            <button class="btn btn-warning" type="submit">Confirm Withdraw</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="modal fade" id="transferModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog">
+        <form class="modal-content glass" id="transfer-form">
+          <div class="modal-header">
+            <h5 class="modal-title"><i class="bi bi-send-check me-2"></i>Transfer Funds</h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <label class="form-label">Recipient Account Number</label>
+            <input class="form-control bg-transparent text-light border-secondary" id="transfer-to" required />
+            <label class="form-label mt-3">Amount</label>
+            <input type="number" step="0.01" min="0.01" class="form-control bg-transparent text-light border-secondary" id="transfer-amount" required />
+            <label class="form-label mt-3">Memo (optional)</label>
+            <input class="form-control bg-transparent text-light border-secondary" id="transfer-memo" />
+          </div>
+          <div class="modal-footer">
+            <button class="btn btn-primary" type="submit">Send Transfer</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="position-fixed bottom-0 end-0 p-3" style="z-index: 1080">
+      <div id="toast" class="toast align-items-center text-bg-dark border-0" role="status" aria-live="polite" aria-atomic="true">
+        <div class="d-flex">
+          <div class="toast-body" id="toast-body">Ready.</div>
+          <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+        </div>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+
+    <script>
+      const SUPABASE_URL = 'https://YOUR-PROJECT-ref.supabase.co';
+      const SUPABASE_ANON_KEY = 'YOUR-ANON-KEY';
+      const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+      const toastEl = document.getElementById('toast');
+      const toastBody = document.getElementById('toast-body');
+      const toast = new bootstrap.Toast(toastEl);
+      function notify(msg) { toastBody.textContent = msg; toast.show(); }
+
+      const q = (sel) => document.querySelector(sel);
+
+      async function getSession() { const { data } = await supabase.auth.getSession(); return data.session; }
+
+      async function ensureAccount() {
+        const { data, error } = await supabase.rpc('create_primary_account_if_missing');
+        if (error) { console.error(error); notify('Error ensuring account'); return null; }
+        return data;
+      }
+
+      async function refresh() {
+        const session = await getSession();
+        const isAuthed = !!session;
+        q('#btn-show-auth').classList.toggle('hidden', isAuthed);
+        q('#btn-logout').classList.toggle('hidden', !isAuthed);
+        q('#current-user').textContent = isAuthed ? session.user.email : '';
+        q('#btn-open-account').disabled = !isAuthed;
+
+        if (!isAuthed) {
+          q('#balance').textContent = 'GHS 0.00';
+          q('#account-number').textContent = '—';
+          q('#tx-body').innerHTML = '';
+          return;
+        }
+
+        const acct = await ensureAccount();
+        if (!acct) return;
+
+        q('#account-number').textContent = acct.account_number;
+        q('#balance').textContent = `${acct.currency} ${Number(acct.balance).toFixed(2)}`;
+
+        const { data: txns, error } = await supabase
+          .from('transactions')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(50);
+        if (error) { console.error(error); notify('Failed to load transactions'); return; }
+
+        const tbody = q('#tx-body');
+        const filter = q('#search').value.toLowerCase();
+        tbody.innerHTML = (txns || [])
+          .filter(t => `${t.type} ${t.memo || ''} ${t.related_account || ''}`.toLowerCase().includes(filter))
+          .map(t => `
+            <tr>
+              <td>${new Date(t.created_at).toLocaleString()}</td>
+              <td><span class="badge ${typeBadge(t.type)}">${t.type.replace('_',' ')}</span></td>
+              <td>${t.amount.toFixed(2)}</td>
+              <td>${t.memo || ''}</td>
+              <td class="text-white-50">${t.related_account || ''}</td>
+            </tr>`).join('');
+      }
+
+      function typeBadge(type) {
+        switch(type){
+          case 'deposit': return 'text-bg-success';
+          case 'withdrawal': return 'text-bg-warning';
+          case 'transfer_in': return 'text-bg-info';
+          case 'transfer_out': return 'text-bg-primary';
+          default: return 'text-bg-secondary';
+        }
+      }
+
+      document.getElementById('auth-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const email = q('#auth-email').value.trim();
+        const password = q('#auth-password').value;
+        const isSignup = q('#is-signup').checked;
+
+        let res;
+        if (isSignup) {
+          res = await supabase.auth.signUp({ email, password });
+        } else {
+          res = await supabase.auth.signInWithPassword({ email, password });
+        }
+        if (res.error) { notify(res.error.message); return; }
+        bootstrap.Modal.getInstance(document.getElementById('authModal')).hide();
+        notify(isSignup ? 'Account created. You are signed in.' : 'Signed in successfully.');
+        await refresh();
+      });
+
+      document.getElementById('btn-logout').addEventListener('click', async () => {
+        await supabase.auth.signOut();
+        notify('Logged out.');
+        await refresh();
+      });
+
+      document.getElementById('reset-password').addEventListener('click', async () => {
+        const email = q('#auth-email').value.trim();
+        if (!email) return notify('Enter your email first.');
+        const { error } = await supabase.auth.resetPasswordForEmail(email, {
+          redirectTo: window.location.href
+        });
+        notify(error ? error.message : 'Password reset link sent.');
+      });
+
+      document.getElementById('btn-open-account').addEventListener('click', async () => {
+        const acct = await ensureAccount();
+        if (acct) { notify('Account is ready.'); await refresh(); }
+      });
+
+      document.getElementById('deposit-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const amount = Number(q('#deposit-amount').value);
+        const memo = q('#deposit-memo').value || null;
+        const { data, error } = await supabase.rpc('deposit', { p_amount: amount, p_memo: memo });
+        if (error) return notify(error.message);
+        notify('Deposit successful.');
+        e.target.reset();
+        bootstrap.Modal.getInstance(document.getElementById('depositModal')).hide();
+        await refresh();
+      });
+
+      document.getElementById('withdraw-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const amount = Number(q('#withdraw-amount').value);
+        const memo = q('#withdraw-memo').value || null;
+        const { data, error } = await supabase.rpc('withdraw', { p_amount: amount, p_memo: memo });
+        if (error) return notify(error.message);
+        notify('Withdrawal successful.');
+        e.target.reset();
+        bootstrap.Modal.getInstance(document.getElementById('withdrawModal')).hide();
+        await refresh();
+      });
+
+      document.getElementById('transfer-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const to = q('#transfer-to').value.trim();
+        const amount = Number(q('#transfer-amount').value);
+        const memo = q('#transfer-memo').value || null;
+        const { data, error } = await supabase.rpc('transfer', { p_to_account_number: to, p_amount: amount, p_memo: memo });
+        if (error) return notify(error.message);
+        notify('Transfer sent.');
+        e.target.reset();
+        bootstrap.Modal.getInstance(document.getElementById('transferModal')).hide();
+        await refresh();
+      });
+
+      document.getElementById('search').addEventListener('input', refresh);
+
+      supabase.auth.onAuthStateChange(() => refresh());
+      refresh();
+    </script>
+  </body>
+</html>
